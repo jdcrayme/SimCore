@@ -16,11 +16,7 @@
 			"Enabled": true
 		},
 		{
-			"Name": "SimCore",
-			"Enabled": true
-		},
-		{
-			"Name": "GameplayMessageRuntime",
+			"Name": "GameplayMessageRouter",
 			"Enabled": true
 		}
 	]

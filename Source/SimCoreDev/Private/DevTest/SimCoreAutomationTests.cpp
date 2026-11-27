@@ -10,7 +10,7 @@
 // GameInstance; full message coverage runs in the -game headless suite).
 //
 // Run headless: UnrealEditor-Cmd.exe <project> -ExecCmds="Automation RunTests
-// SimFramework.Combat.Core,Quit" -nullrhi -unattended -nosplash -stdout
+// SimCore,Quit" -nullrhi -unattended -nosplash -stdout
 // (Tools/RunHeadlessTest.ps1 in this repo wraps this).
 
 #include "Combatant/CombatTrack.h"
