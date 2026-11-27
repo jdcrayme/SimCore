@@ -1,0 +1,27 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.8",
+	"Category": "",
+	"Description": "Dev repo for the SimCore plugin: combat domain core (combatant\nregistry, relative-geometry tracks, combat event messages, damage/kill\nmodel). Renamed from CombatCore during the 2025-11 repo split.",
+	"Modules": [
+		{
+			"Name": "SimCoreDev",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "SimCore",
+			"Enabled": true
+		},
+		{
+			"Name": "SimCore",
+			"Enabled": true
+		},
+		{
+			"Name": "GameplayMessageRuntime",
+			"Enabled": true
+		}
+	]
+}

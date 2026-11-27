@@ -1,0 +1,20 @@
+# ===== Unreal Engine generated files =====
+Binaries/*
+Plugins/*/Binaries/*
+Plugins/*/Intermediate/*
+Intermediate/*
+Build/*
+Saved/*
+DerivedDataCache/*
+*.-uproject.DotSettings.user
+
+# ===== IDE / editor generated files =====
+.vs/
+.vscode/
+.idea/
+*.sln
+*.slnx
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
