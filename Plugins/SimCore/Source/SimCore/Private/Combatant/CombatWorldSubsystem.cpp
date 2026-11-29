@@ -5,7 +5,7 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
-#include "GameFramework/GameplayMessageSubsystem.h"
+#include "GlobalMessages/GlobalMessageSubsystem.h"
 #include "Messages/CombatMessages.h"
 
 namespace
@@ -319,7 +319,7 @@ int32 UCombatWorldSubsystem::RunGeometrySelfTest()
 		bool bSawKill = false;
 		FCombatantId KillerIdInMessage;
 
-		const bool bRouterAvailable = UGameplayMessageSubsystem::HasInstance(World);
+		const bool bRouterAvailable = UGlobalMessageSubsystem::HasInstance(World);
 
 		// Dummy combatants: transient actor with combatant components, registered
 		// explicitly (BeginPlay has not run for freshly spawned actors here).
@@ -341,10 +341,10 @@ int32 UCombatWorldSubsystem::RunGeometrySelfTest()
 		{
 			if (bRouterAvailable)
 			{
-				UGameplayMessageSubsystem& Router = UGameplayMessageSubsystem::Get(World);
-				FGameplayMessageListenerHandle DamageHandle = Router.RegisterListener<FCombatDamageMessage>(
+				UGlobalMessageSubsystem& Router = UGlobalMessageSubsystem::Get(World);
+				FMessageListenerHandle DamageHandle = Router.RegisterListener<FCombatDamageMessage>(
 					CombatTags::Damage, [&bSawDamage](FGameplayTag, const FCombatDamageMessage&) { bSawDamage = true; });
-				FGameplayMessageListenerHandle KillHandle = Router.RegisterListener<FCombatKillMessage>(
+				FMessageListenerHandle KillHandle = Router.RegisterListener<FCombatKillMessage>(
 					CombatTags::Kill, [&bSawKill, &KillerIdInMessage](FGameplayTag, const FCombatKillMessage& Message) {
 						bSawKill = true;
 						KillerIdInMessage = Message.KillerId;
@@ -371,7 +371,7 @@ int32 UCombatWorldSubsystem::RunGeometrySelfTest()
 			}
 			else
 			{
-				UE_LOG(LogSimCore, Display, TEXT("[SKIP] DamageKill message check (no GameplayMessageSubsystem in this world)"));
+				UE_LOG(LogSimCore, Display, TEXT("[SKIP] DamageKill message check (no GlobalMessageSubsystem in this world)"));
 			}
 		}
 		else
@@ -382,6 +382,64 @@ int32 UCombatWorldSubsystem::RunGeometrySelfTest()
 		if (DummyActor)
 		{
 			World->DestroyActor(DummyActor);
+		}
+	}
+
+	// Case H: GlobalMessageSubsystem semantics - exact vs partial match up the
+	// tag tree, wrong-type listeners skipped, unregister mid-dispatch. Runs for
+	// real in the -game suite; editor worlds (no GameInstance) fail soft to a
+	// SKIP like Case G.
+	{
+		if (UGlobalMessageSubsystem::HasInstance(World))
+		{
+			UGlobalMessageSubsystem& Router = UGlobalMessageSubsystem::Get(World);
+
+			int32 PingExactCount = 0;    // Combat.Radar.Ping, ExactMatch
+			int32 RadarPartialCount = 0; // Combat.Radar, PartialMatch
+			int32 WrongTypeCount = 0;    // Combat.Radar.Ping but expects FCombatKillMessage
+
+			FMessageListenerHandle PingExact = Router.RegisterListener<FCombatRadarPingMessage>(
+				CombatTags::RadarPing, [&PingExactCount](FGameplayTag, const FCombatRadarPingMessage&) { ++PingExactCount; });
+			FMessageListenerHandle RadarPartial = Router.RegisterListener<FCombatRadarPingMessage>(
+				CombatTags::RadarPing, [&RadarPartialCount](FGameplayTag, const FCombatRadarPingMessage&) { ++RadarPartialCount; }, EMessageMatch::PartialMatch);
+			FMessageListenerHandle WrongType = Router.RegisterListener<FCombatKillMessage>(
+				CombatTags::RadarPing, [&WrongTypeCount](FGameplayTag, const FCombatKillMessage&) { ++WrongTypeCount; });
+
+			// Child broadcast: exact fires, the parent-domain partial listener
+			// catches it, the wrong-type listener is skipped (mismatch logged).
+			FCombatRadarPingMessage PingMessage;
+			Router.BroadcastMessage(CombatTags::RadarPing, PingMessage);
+			CheckNear(PingExactCount == 1, TEXT("MessageMatch"), TEXT("ping exact fired once"));
+			CheckNear(RadarPartialCount == 1, TEXT("MessageMatch"), TEXT("radar partial caught child"));
+			CheckNear(WrongTypeCount == 0, TEXT("MessageMatch"), TEXT("wrong type skipped"));
+
+			// Unregister mid-dispatch: A removes B while dispatching; B still
+			// hears the in-flight broadcast (dispatch walks a copy), then goes
+			// quiet on the next one.
+			int32 ACount = 0;
+			int32 BCount = 0;
+			FMessageListenerHandle HandleB;
+			FMessageListenerHandle HandleA = Router.RegisterListener<FCombatRadarPingMessage>(
+				CombatTags::RadarPing, [&ACount, &HandleB](FGameplayTag, const FCombatRadarPingMessage&) {
+					++ACount;
+					HandleB.Unregister();
+				});
+			HandleB = Router.RegisterListener<FCombatRadarPingMessage>(
+				CombatTags::RadarPing, [&BCount](FGameplayTag, const FCombatRadarPingMessage&) { ++BCount; });
+
+			Router.BroadcastMessage(CombatTags::RadarPing, PingMessage);
+			Router.BroadcastMessage(CombatTags::RadarPing, PingMessage);
+			CheckNear(ACount == 2, TEXT("MessageMatch"), TEXT("A fired on both broadcasts"));
+			CheckNear(BCount == 1, TEXT("MessageMatch"), TEXT("B caught copied dispatch then went quiet"));
+
+			HandleA.Unregister();
+			PingExact.Unregister();
+			RadarPartial.Unregister();
+			WrongType.Unregister();
+		}
+		else
+		{
+			UE_LOG(LogSimCore, Display, TEXT("[SKIP] MessageMatch checks (no GlobalMessageSubsystem in this world)"));
 		}
 	}
 

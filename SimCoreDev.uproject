@@ -2,7 +2,7 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.8",
 	"Category": "",
-	"Description": "Dev repo for the SimCore plugin: combat domain core (combatant\nregistry, relative-geometry tracks, combat event messages, damage/kill\nmodel). Renamed from CombatCore during the 2025-11 repo split.",
+	"Description": "Dev repo for the SimCore plugin: signal bus + global message\nsubsystem, combat domain core (combatant registry, relative-geometry\ntracks, combat event messages, damage/kill model). Renamed from CombatCore\nduring the 2025-11 repo split.",
 	"Modules": [
 		{
 			"Name": "SimCoreDev",
@@ -13,10 +13,6 @@
 	"Plugins": [
 		{
 			"Name": "SimCore",
-			"Enabled": true
-		},
-		{
-			"Name": "GameplayMessageRouter",
 			"Enabled": true
 		}
 	]

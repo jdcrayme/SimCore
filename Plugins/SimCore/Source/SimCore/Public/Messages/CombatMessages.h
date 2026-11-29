@@ -1,6 +1,6 @@
 // Combat event stream — the FalconTrackMessage / WeaponFireMsg / DamageMsg
-// equivalents (FreeFalcon FALCLIB\MsgSrc), carried on the GameplayMessageRouter
-// instead of the VU2 queue. Broadcasts are same-frame: the router dispatches
+// equivalents (FreeFalcon FALCLIB\MsgSrc), carried on the GlobalMessageSubsystem
+// instead of the VU2 queue. Broadcasts are same-frame: the bus dispatches
 // synchronously, so a Combat.Missile.Launch fired this tick is visible to
 // listeners this tick — no polling.
 //

@@ -6,7 +6,7 @@
 //
 // Tier 2 (transient world): registry lifecycle, track service with dead-target
 // exclusion, damage/kill flow via component delegates, and message delivery
-// when a GameplayMessageSubsystem exists (editor-spawned game worlds have no
+// when a GlobalMessageSubsystem exists (editor-spawned game worlds have no
 // GameInstance; full message coverage runs in the -game headless suite).
 //
 // Run headless: UnrealEditor-Cmd.exe <project> -ExecCmds="Automation RunTests
@@ -20,7 +20,7 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
-#include "GameFramework/GameplayMessageSubsystem.h"
+#include "GlobalMessages/GlobalMessageSubsystem.h"
 #include "Messages/CombatMessages.h"
 #include "Misc/AutomationTest.h"
 
@@ -140,11 +140,11 @@ bool FCombatEventsNoRouterNoCrash::RunTest(const FString& Parameters)
 
 	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
 	TestNotNull(TEXT("world"), World);
-	if (World && !UGameplayMessageSubsystem::HasInstance(World))
+	if (World && !UGlobalMessageSubsystem::HasInstance(World))
 	{
 		FCombatDamageMessage DamageMessage;
 		CombatEvents::BroadcastDamage(World, DamageMessage);
-		TestTrue(TEXT("no router delivered nothing"), !UGameplayMessageSubsystem::HasInstance(World));
+		TestTrue(TEXT("no bus delivered nothing"), !UGlobalMessageSubsystem::HasInstance(World));
 	}
 	if (World)
 	{
@@ -274,12 +274,12 @@ bool FCombatDamageMessageDelivery::RunTest(const FString& Parameters)
 		return false;
 	}
 
-	if (!UGameplayMessageSubsystem::HasInstance(World))
+	if (!UGlobalMessageSubsystem::HasInstance(World))
 	{
-		// Editor-spawned game worlds have no GameInstance router; the full
+		// Editor-spawned game worlds have no GameInstance bus; the full
 		// message-delivery verification runs in the -game headless suite
 		// (Combat.GeometrySelfTest, Tools/RunHeadlessTest.ps1).
-		AddWarning(TEXT("No GameplayMessageSubsystem in this world; message delivery covered by the -game headless suite."));
+		AddWarning(TEXT("No GlobalMessageSubsystem in this world; message delivery covered by the -game headless suite."));
 		World->DestroyWorld(false);
 		return true;
 	}
@@ -297,10 +297,10 @@ bool FCombatDamageMessageDelivery::RunTest(const FString& Parameters)
 	bool bSawDamage = false;
 	bool bSawKill = false;
 	FCombatantId KillerIdInMessage;
-	UGameplayMessageSubsystem& Router = UGameplayMessageSubsystem::Get(World);
-	FGameplayMessageListenerHandle DamageHandle = Router.RegisterListener<FCombatDamageMessage>(
+	UGlobalMessageSubsystem& Router = UGlobalMessageSubsystem::Get(World);
+	FMessageListenerHandle DamageHandle = Router.RegisterListener<FCombatDamageMessage>(
 		CombatTags::Damage, [&bSawDamage](FGameplayTag, const FCombatDamageMessage&) { bSawDamage = true; });
-	FGameplayMessageListenerHandle KillHandle = Router.RegisterListener<FCombatKillMessage>(
+	FMessageListenerHandle KillHandle = Router.RegisterListener<FCombatKillMessage>(
 		CombatTags::Kill, [&bSawKill, &KillerIdInMessage](FGameplayTag, const FCombatKillMessage& Message) {
 			bSawKill = true;
 			KillerIdInMessage = Message.KillerId;

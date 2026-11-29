@@ -1,61 +1,48 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
+// Global message bus: tag-channel, struct-typed pub/sub living on the
+// GameInstance, so event raisers and listeners stay decoupled while agreeing
+// on the message USTRUCT type. Native SimCore port of the Lyra "Gameplay
+// Message Subsystem" router (GameplayMessageRuntime), renamed Global* to read
+// as engine-agnostic infrastructure rather than a gameplay-only feature.
+// Channels remain FGameplayTags - that is UE's tag infrastructure, not a
+// gameplay limitation.
+//
+// Channels follow the standard tag hierarchy: a listener registered with
+// EMessageMatch::PartialMatch on a parent channel also catches child-channel
+// broadcasts (Combat.Radar catches Combat.Radar.Ping). Dispatch is
+// synchronous and same-frame: a message broadcast this tick is visible to
+// listeners this tick.
+//
+// Get it from the game instance:
+//    UGameInstance::GetSubsystem<UGlobalMessageSubsystem>(GameInstance)
+// or directly from anything that has a route to a world:
+//    UGlobalMessageSubsystem::Get(WorldContextObject)
+//
+// Note that call order when there are multiple listeners for the same channel
+// is not guaranteed and can change over time!
 
 #pragma once
 
-#include "GameplayMessageTypes2.h"
 #include "GameplayTagContainer.h"
+#include "GlobalMessageTypes.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "UObject/WeakObjectPtr.h"
 
-#include "GameplayMessageSubsystem.generated.h"
+#include "GlobalMessageSubsystem.generated.h"
 
-#define UE_API GAMEPLAYMESSAGERUNTIME_API
+#define UE_API SIMCORE_API
 
-class UGameplayMessageSubsystem;
+class UGlobalMessageSubsystem;
 struct FFrame;
 
-GAMEPLAYMESSAGERUNTIME_API DECLARE_LOG_CATEGORY_EXTERN(LogGameplayMessageSubsystem, Log, All);
+SIMCORE_API DECLARE_LOG_CATEGORY_EXTERN(LogGlobalMessageSubsystem, Log, All);
 
-class UAsyncAction_ListenForGameplayMessage;
+class UAsyncAction_ListenForMessage;
 
 /**
- * An opaque handle that can be used to remove a previously registered message listener
- * @see UGameplayMessageSubsystem::RegisterListener and UGameplayMessageSubsystem::UnregisterListener
- */
-USTRUCT(BlueprintType)
-struct FGameplayMessageListenerHandle
-{
-public:
-	GENERATED_BODY()
-
-	FGameplayMessageListenerHandle() {}
-
-	UE_API void Unregister();
-
-	bool IsValid() const { return ID != 0; }
-
-private:
-	UPROPERTY(Transient)
-	TWeakObjectPtr<UGameplayMessageSubsystem> Subsystem;
-
-	UPROPERTY(Transient)
-	FGameplayTag Channel;
-
-	UPROPERTY(Transient)
-	int32 ID = 0;
-
-	FDelegateHandle StateClearedHandle;
-
-	friend UGameplayMessageSubsystem;
-
-	FGameplayMessageListenerHandle(UGameplayMessageSubsystem* InSubsystem, FGameplayTag InChannel, int32 InID) : Subsystem(InSubsystem), Channel(InChannel), ID(InID) {}
-};
-
-/** 
  * Entry information for a single registered listener
  */
 USTRUCT()
-struct FGameplayMessageListenerData
+struct FMessageListenerData
 {
 	GENERATED_BODY()
 
@@ -63,43 +50,29 @@ struct FGameplayMessageListenerData
 	TFunction<void(FGameplayTag, const UScriptStruct*, const void*)> ReceivedCallback;
 
 	int32 HandleID;
-	EGameplayMessageMatch MatchType;
+	EMessageMatch MatchType;
 
 	// Adding some logging and extra variables around some potential problems with this
 	TWeakObjectPtr<const UScriptStruct> ListenerStructType = nullptr;
 	bool bHadValidType = false;
 };
 
-/**
- * This system allows event raisers and listeners to register for messages without
- * having to know about each other directly, though they must agree on the format
- * of the message (as a USTRUCT() type).
- *
- *
- * You can get to the message router from the game instance:
- *    UGameInstance::GetSubsystem<UGameplayMessageSubsystem>(GameInstance)
- * or directly from anything that has a route to a world:
- *    UGameplayMessageSubsystem::Get(WorldContextObject)
- *
- * Note that call order when there are multiple listeners for the same channel is
- * not guaranteed and can change over time!
- */
 UCLASS(MinimalAPI)
-class UGameplayMessageSubsystem : public UGameInstanceSubsystem
+class UGlobalMessageSubsystem : public UGameInstanceSubsystem
 {
 	GENERATED_BODY()
 
-	friend UAsyncAction_ListenForGameplayMessage;
+	friend UAsyncAction_ListenForMessage;
 
 public:
 
 	/**
-	 * @return the message router for the game instance associated with the world of the specified object
+	 * @return the message bus for the game instance associated with the world of the specified object
 	 */
-	static UE_API UGameplayMessageSubsystem& Get(const UObject* WorldContextObject);
+	static UE_API UGlobalMessageSubsystem& Get(const UObject* WorldContextObject);
 
 	/**
-	 * @return true if a valid GameplayMessageRouter subsystem if active in the provided world
+	 * @return true if a valid global message subsystem is active in the provided world
 	 */
 	static UE_API bool HasInstance(const UObject* WorldContextObject);
 
@@ -126,10 +99,10 @@ public:
 	 * @param Channel			The message channel to listen to
 	 * @param Callback			Function to call with the message when someone broadcasts it (must be the same type of UScriptStruct provided by broadcasters for this channel, otherwise an error will be logged)
 	 *
-	 * @return a handle that can be used to unregister this listener (either by calling Unregister() on the handle or calling UnregisterListener on the router)
+	 * @return a handle that can be used to unregister this listener (either by calling Unregister() on the handle or calling UnregisterListener on the bus)
 	 */
 	template <typename FMessageStructType>
-	FGameplayMessageListenerHandle RegisterListener(FGameplayTag Channel, TFunction<void(FGameplayTag, const FMessageStructType&)>&& Callback, EGameplayMessageMatch MatchType = EGameplayMessageMatch::ExactMatch)
+	FMessageListenerHandle RegisterListener(FGameplayTag Channel, TFunction<void(FGameplayTag, const FMessageStructType&)>&& Callback, EMessageMatch MatchType = EMessageMatch::ExactMatch)
 	{
 		auto ThunkCallback = [InnerCallback = MoveTemp(Callback)](FGameplayTag ActualTag, const UScriptStruct* SenderStructType, const void* SenderPayload)
 		{
@@ -148,10 +121,10 @@ public:
 	 * @param Object			The object instance to call the function on
 	 * @param Function			Member function to call with the message when someone broadcasts it (must be the same type of UScriptStruct provided by broadcasters for this channel, otherwise an error will be logged)
 	 *
-	 * @return a handle that can be used to unregister this listener (either by calling Unregister() on the handle or calling UnregisterListener on the router)
+	 * @return a handle that can be used to unregister this listener (either by calling Unregister() on the handle or calling UnregisterListener on the bus)
 	 */
 	template <typename FMessageStructType, typename TOwner = UObject>
-	FGameplayMessageListenerHandle RegisterListener(FGameplayTag Channel, TOwner* Object, void(TOwner::* Function)(FGameplayTag, const FMessageStructType&))
+	FMessageListenerHandle RegisterListener(FGameplayTag Channel, TOwner* Object, void(TOwner::* Function)(FGameplayTag, const FMessageStructType&))
 	{
 		TWeakObjectPtr<TOwner> WeakObject(Object);
 		return RegisterListener<FMessageStructType>(Channel,
@@ -166,17 +139,16 @@ public:
 
 	/**
 	 * Register to receive messages on a specified channel with extra parameters to support advanced behavior
-	 * The stateful part of this logic should probably be separated out to a separate system
 	 *
 	 * @param Channel			The message channel to listen to
 	 * @param Params			Structure containing details for advanced behavior
 	 *
-	 * @return a handle that can be used to unregister this listener (either by calling Unregister() on the handle or calling UnregisterListener on the router)
+	 * @return a handle that can be used to unregister this listener (either by calling Unregister() on the handle or calling UnregisterListener on the bus)
 	 */
 	template <typename FMessageStructType>
-	FGameplayMessageListenerHandle RegisterListener(FGameplayTag Channel, FGameplayMessageListenerParams<FMessageStructType>& Params)
+	FMessageListenerHandle RegisterListener(FGameplayTag Channel, FMessageListenerParams<FMessageStructType>& Params)
 	{
-		FGameplayMessageListenerHandle Handle;
+		FMessageListenerHandle Handle;
 
 		// Register to receive any future messages broadcast on this channel
 		if (Params.OnMessageReceivedCallback)
@@ -198,7 +170,7 @@ public:
 	 *
 	 * @param Handle	The handle returned by RegisterListener
 	 */
-	UE_API void UnregisterListener(FGameplayMessageListenerHandle Handle);
+	UE_API void UnregisterListener(FMessageListenerHandle Handle);
 
 protected:
 	/**
@@ -217,11 +189,11 @@ private:
 	UE_API void BroadcastMessageInternal(FGameplayTag Channel, const UScriptStruct* StructType, const void* MessageBytes);
 
 	// Internal helper for registering a message listener
-	UE_API FGameplayMessageListenerHandle RegisterListenerInternal(
-		FGameplayTag Channel, 
+	UE_API FMessageListenerHandle RegisterListenerInternal(
+		FGameplayTag Channel,
 		TFunction<void(FGameplayTag, const UScriptStruct*, const void*)>&& Callback,
 		const UScriptStruct* StructType,
-		EGameplayMessageMatch MatchType);
+		EMessageMatch MatchType);
 
 	UE_API void UnregisterListenerInternal(FGameplayTag Channel, int32 HandleID);
 
@@ -229,7 +201,7 @@ private:
 	// List of all entries for a given channel
 	struct FChannelListenerList
 	{
-		TArray<FGameplayMessageListenerData> Listeners;
+		TArray<FMessageListenerData> Listeners;
 		int32 HandleID = 0;
 	};
 

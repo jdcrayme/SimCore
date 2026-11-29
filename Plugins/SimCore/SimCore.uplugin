@@ -3,7 +3,7 @@
 	"Version": 1,
 	"VersionName": "1.0",
 	"FriendlyName": "SimCore",
-	"Description": "Sim domain core: combatant registry, relative-geometry tracks, combat event messages, damage/kill model. See docs/COMBAT_AI_ROADMAP.md (M0).",
+	"Description": "Sim domain core: signal bus (named-value signals with change detection), global message subsystem (tag-channel struct messages), combatant registry, relative-geometry tracks, combat event messages, damage/kill model. See docs/COMBAT_AI_ROADMAP.md (M0).",
 	"Category": "Simulation",
 	"CreatedBy": "Joshua Craymer",
 	"CreatedByURL": "",
@@ -19,12 +19,6 @@
 			"Name": "SimCore",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"
-		}
-	],
-	"Plugins": [
-		{
-			"Name": "GameplayMessageRouter",
-			"Enabled": true
 		}
 	]
 }

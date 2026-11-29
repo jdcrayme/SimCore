@@ -1,33 +1,35 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
+#include "GlobalMessages/GlobalMessageSubsystem.h"
 
-#include "GameFramework/GameplayMessageSubsystem.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "UObject/ScriptMacros.h"
 #include "UObject/Stack.h"
 
-#include UE_INLINE_GENERATED_CPP_BY_NAME(GameplayMessageSubsystem)
+#include UE_INLINE_GENERATED_CPP_BY_NAME(GlobalMessageSubsystem)
 
-DEFINE_LOG_CATEGORY(LogGameplayMessageSubsystem);
+DEFINE_LOG_CATEGORY(LogGlobalMessageSubsystem);
 
 namespace UE
 {
-	namespace GameplayMessageSubsystem
+	namespace GlobalMessageSubsystem
 	{
 		static int32 ShouldLogMessages = 0;
-		static FAutoConsoleVariableRef CVarShouldLogMessages(TEXT("GameplayMessageSubsystem.LogMessages"),
+		static FAutoConsoleVariableRef CVarShouldLogMessages(TEXT("GlobalMessageSubsystem.LogMessages"),
 			ShouldLogMessages,
-			TEXT("Should messages broadcast through the gameplay message subsystem be logged?"));
+			TEXT("Should messages broadcast through the global message subsystem be logged?"));
 	}
 }
 
 //////////////////////////////////////////////////////////////////////
-// FGameplayMessageListenerHandle
+// FMessageListenerHandle
 
-void FGameplayMessageListenerHandle::Unregister()
+FMessageListenerHandle::FMessageListenerHandle(UGlobalMessageSubsystem* InSubsystem, FGameplayTag InChannel, int32 InID)
+	: Subsystem(InSubsystem), Channel(InChannel), ID(InID) {}
+
+void FMessageListenerHandle::Unregister()
 {
-	if (UGameplayMessageSubsystem* StrongSubsystem = Subsystem.Get())
+	if (UGlobalMessageSubsystem* StrongSubsystem = Subsystem.Get())
 	{
 		StrongSubsystem->UnregisterListener(*this);
 		Subsystem.Reset();
@@ -37,35 +39,35 @@ void FGameplayMessageListenerHandle::Unregister()
 }
 
 //////////////////////////////////////////////////////////////////////
-// UGameplayMessageSubsystem
+// UGlobalMessageSubsystem
 
-UGameplayMessageSubsystem& UGameplayMessageSubsystem::Get(const UObject* WorldContextObject)
+UGlobalMessageSubsystem& UGlobalMessageSubsystem::Get(const UObject* WorldContextObject)
 {
 	UWorld* World = GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::Assert);
 	check(World);
-	UGameplayMessageSubsystem* Router = UGameInstance::GetSubsystem<UGameplayMessageSubsystem>(World->GetGameInstance());
+	UGlobalMessageSubsystem* Router = UGameInstance::GetSubsystem<UGlobalMessageSubsystem>(World->GetGameInstance());
 	check(Router);
 	return *Router;
 }
 
-bool UGameplayMessageSubsystem::HasInstance(const UObject* WorldContextObject)
+bool UGlobalMessageSubsystem::HasInstance(const UObject* WorldContextObject)
 {
 	UWorld* World = GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::Assert);
-	UGameplayMessageSubsystem* Router = World != nullptr ? UGameInstance::GetSubsystem<UGameplayMessageSubsystem>(World->GetGameInstance()) : nullptr;
+	UGlobalMessageSubsystem* Router = World != nullptr ? UGameInstance::GetSubsystem<UGlobalMessageSubsystem>(World->GetGameInstance()) : nullptr;
 	return Router != nullptr;
 }
 
-void UGameplayMessageSubsystem::Deinitialize()
+void UGlobalMessageSubsystem::Deinitialize()
 {
 	ListenerMap.Reset();
 
 	Super::Deinitialize();
 }
 
-void UGameplayMessageSubsystem::BroadcastMessageInternal(FGameplayTag Channel, const UScriptStruct* StructType, const void* MessageBytes)
+void UGlobalMessageSubsystem::BroadcastMessageInternal(FGameplayTag Channel, const UScriptStruct* StructType, const void* MessageBytes)
 {
 	// Log the message if enabled
-	if (UE::GameplayMessageSubsystem::ShouldLogMessages != 0)
+	if (UE::GlobalMessageSubsystem::ShouldLogMessages != 0)
 	{
 		FString* pContextString = nullptr;
 #if WITH_EDITOR
@@ -78,7 +80,7 @@ void UGameplayMessageSubsystem::BroadcastMessageInternal(FGameplayTag Channel, c
 
 		FString HumanReadableMessage;
 		StructType->ExportText(/*out*/ HumanReadableMessage, MessageBytes, /*Defaults=*/ nullptr, /*OwnerObject=*/ nullptr, PPF_None, /*ExportRootScope=*/ nullptr);
-		UE_LOG(LogGameplayMessageSubsystem, Log, TEXT("BroadcastMessage(%s, %s, %s)"), pContextString ? **pContextString : *GetPathNameSafe(this), *Channel.ToString(), *HumanReadableMessage);
+		UE_LOG(LogGlobalMessageSubsystem, Log, TEXT("BroadcastMessage(%s, %s, %s)"), pContextString ? **pContextString : *GetPathNameSafe(this), *Channel.ToString(), *HumanReadableMessage);
 	}
 
 	// Broadcast the message
@@ -88,15 +90,15 @@ void UGameplayMessageSubsystem::BroadcastMessageInternal(FGameplayTag Channel, c
 		if (const FChannelListenerList* pList = ListenerMap.Find(Tag))
 		{
 			// Copy in case there are removals while handling callbacks
-			TArray<FGameplayMessageListenerData> ListenerArray(pList->Listeners);
+			TArray<FMessageListenerData> ListenerArray(pList->Listeners);
 
-			for (const FGameplayMessageListenerData& Listener : ListenerArray)
+			for (const FMessageListenerData& Listener : ListenerArray)
 			{
-				if (bOnInitialTag || (Listener.MatchType == EGameplayMessageMatch::PartialMatch))
+				if (bOnInitialTag || (Listener.MatchType == EMessageMatch::PartialMatch))
 				{
 					if (Listener.bHadValidType && !Listener.ListenerStructType.IsValid())
 					{
-						UE_LOG(LogGameplayMessageSubsystem, Warning, TEXT("Listener struct type has gone invalid on Channel %s. Removing listener from list"), *Channel.ToString());
+						UE_LOG(LogGlobalMessageSubsystem, Warning, TEXT("Listener struct type has gone invalid on Channel %s. Removing listener from list"), *Channel.ToString());
 						UnregisterListenerInternal(Channel, Listener.HandleID);
 						continue;
 					}
@@ -108,7 +110,7 @@ void UGameplayMessageSubsystem::BroadcastMessageInternal(FGameplayTag Channel, c
 					}
 					else
 					{
-						UE_LOG(LogGameplayMessageSubsystem, Error, TEXT("Struct type mismatch on channel %s (broadcast type %s, listener at %s was expecting type %s)"),
+						UE_LOG(LogGlobalMessageSubsystem, Error, TEXT("Struct type mismatch on channel %s (broadcast type %s, listener at %s was expecting type %s)"),
 							*Channel.ToString(),
 							*StructType->GetPathName(),
 							*Tag.ToString(),
@@ -121,13 +123,13 @@ void UGameplayMessageSubsystem::BroadcastMessageInternal(FGameplayTag Channel, c
 	}
 }
 
-void UGameplayMessageSubsystem::K2_BroadcastMessage(FGameplayTag Channel, const int32& Message)
+void UGlobalMessageSubsystem::K2_BroadcastMessage(FGameplayTag Channel, const int32& Message)
 {
 	// This will never be called, the exec version below will be hit instead
 	checkNoEntry();
 }
 
-DEFINE_FUNCTION(UGameplayMessageSubsystem::execK2_BroadcastMessage)
+DEFINE_FUNCTION(UGlobalMessageSubsystem::execK2_BroadcastMessage)
 {
 	P_GET_STRUCT(FGameplayTag, Channel);
 
@@ -144,21 +146,21 @@ DEFINE_FUNCTION(UGameplayMessageSubsystem::execK2_BroadcastMessage)
 	}
 }
 
-FGameplayMessageListenerHandle UGameplayMessageSubsystem::RegisterListenerInternal(FGameplayTag Channel, TFunction<void(FGameplayTag, const UScriptStruct*, const void*)>&& Callback, const UScriptStruct* StructType, EGameplayMessageMatch MatchType)
+FMessageListenerHandle UGlobalMessageSubsystem::RegisterListenerInternal(FGameplayTag Channel, TFunction<void(FGameplayTag, const UScriptStruct*, const void*)>&& Callback, const UScriptStruct* StructType, EMessageMatch MatchType)
 {
 	FChannelListenerList& List = ListenerMap.FindOrAdd(Channel);
 
-	FGameplayMessageListenerData& Entry = List.Listeners.AddDefaulted_GetRef();
+	FMessageListenerData& Entry = List.Listeners.AddDefaulted_GetRef();
 	Entry.ReceivedCallback = MoveTemp(Callback);
 	Entry.ListenerStructType = StructType;
 	Entry.bHadValidType = StructType != nullptr;
 	Entry.HandleID = ++List.HandleID;
 	Entry.MatchType = MatchType;
 
-	return FGameplayMessageListenerHandle(this, Channel, Entry.HandleID);
+	return FMessageListenerHandle(this, Channel, Entry.HandleID);
 }
 
-void UGameplayMessageSubsystem::UnregisterListener(FGameplayMessageListenerHandle Handle)
+void UGlobalMessageSubsystem::UnregisterListener(FMessageListenerHandle Handle)
 {
 	if (Handle.IsValid())
 	{
@@ -168,15 +170,15 @@ void UGameplayMessageSubsystem::UnregisterListener(FGameplayMessageListenerHandl
 	}
 	else
 	{
-		UE_LOG(LogGameplayMessageSubsystem, Warning, TEXT("Trying to unregister an invalid Handle."));
+		UE_LOG(LogGlobalMessageSubsystem, Warning, TEXT("Trying to unregister an invalid Handle."));
 	}
 }
 
-void UGameplayMessageSubsystem::UnregisterListenerInternal(FGameplayTag Channel, int32 HandleID)
+void UGlobalMessageSubsystem::UnregisterListenerInternal(FGameplayTag Channel, int32 HandleID)
 {
 	if (FChannelListenerList* pList = ListenerMap.Find(Channel))
 	{
-		int32 MatchIndex = pList->Listeners.IndexOfByPredicate([ID = HandleID](const FGameplayMessageListenerData& Other) { return Other.HandleID == ID; });
+		int32 MatchIndex = pList->Listeners.IndexOfByPredicate([ID = HandleID](const FMessageListenerData& Other) { return Other.HandleID == ID; });
 		if (MatchIndex != INDEX_NONE)
 		{
 			pList->Listeners.RemoveAtSwap(MatchIndex);
@@ -188,4 +190,3 @@ void UGameplayMessageSubsystem::UnregisterListenerInternal(FGameplayTag Channel,
 		}
 	}
 }
-

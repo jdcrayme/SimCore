@@ -10,7 +10,9 @@ public class SimCoreDev : ModuleRules
 
 		PublicDependencyModuleNames.AddRange(new string[] {
 			"Core", "CoreUObject", "Engine",
-			"GameplayMessageRuntime", "SimCore", "GameplayMessageRuntime"
+			// Test-local native gameplay tags (UE_DEFINE_GAMEPLAY_TAG).
+			"GameplayTags",
+			"SimCore"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] {

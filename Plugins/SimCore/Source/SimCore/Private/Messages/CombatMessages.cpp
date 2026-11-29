@@ -1,6 +1,6 @@
 #include "Messages/CombatMessages.h"
 
-#include "GameFramework/GameplayMessageSubsystem.h"
+#include "GlobalMessages/GlobalMessageSubsystem.h"
 #include "NativeGameplayTags.h"
 
 // Native gameplay tags: channels the whole combat stack broadcasts on. The
@@ -28,15 +28,15 @@ namespace CombatTags
 
 namespace
 {
-	/** Router only exists in gameplay worlds; guard so tests and editor-world
+	/** Bus only exists in gameplay worlds; guard so tests and editor-world
 	 *  callers fail soft. Returns nullptr when there is nowhere to broadcast. */
-	UGameplayMessageSubsystem* GetRouter(const UObject* WorldContext)
+	UGlobalMessageSubsystem* GetRouter(const UObject* WorldContext)
 	{
-		if (!WorldContext || !UGameplayMessageSubsystem::HasInstance(WorldContext))
+		if (!WorldContext || !UGlobalMessageSubsystem::HasInstance(WorldContext))
 		{
 			return nullptr;
 		}
-		return &UGameplayMessageSubsystem::Get(WorldContext);
+		return &UGlobalMessageSubsystem::Get(WorldContext);
 	}
 } // namespace
 
@@ -44,7 +44,7 @@ namespace CombatEvents
 {
 	void BroadcastRadarPing(const UObject* WorldContext, const FCombatRadarPingMessage& Message)
 	{
-		if (UGameplayMessageSubsystem* Router = GetRouter(WorldContext))
+		if (UGlobalMessageSubsystem* Router = GetRouter(WorldContext))
 		{
 			Router->BroadcastMessage(CombatTags::RadarPing, Message);
 		}
@@ -56,13 +56,13 @@ namespace CombatEvents
 		{
 			return;
 		}
-		UGameplayMessageSubsystem& Router = UGameplayMessageSubsystem::Get(WorldContext);
+		UGlobalMessageSubsystem& Router = UGlobalMessageSubsystem::Get(WorldContext);
 		Router.BroadcastMessage(Message.bLocked ? CombatTags::RadarLock : CombatTags::RadarUnlock, Message);
 	}
 
 	void BroadcastMissileLaunch(const UObject* WorldContext, const FCombatMissileLaunchMessage& Message)
 	{
-		if (UGameplayMessageSubsystem* Router = GetRouter(WorldContext))
+		if (UGlobalMessageSubsystem* Router = GetRouter(WorldContext))
 		{
 			Router->BroadcastMessage(CombatTags::MissileLaunch, Message);
 		}
@@ -70,7 +70,7 @@ namespace CombatEvents
 
 	void BroadcastMissileEnded(const UObject* WorldContext, const FCombatMissileEndMessage& Message)
 	{
-		if (UGameplayMessageSubsystem* Router = GetRouter(WorldContext))
+		if (UGlobalMessageSubsystem* Router = GetRouter(WorldContext))
 		{
 			Router->BroadcastMessage(CombatTags::MissileEnded, Message);
 		}
@@ -78,7 +78,7 @@ namespace CombatEvents
 
 	void BroadcastGunFired(const UObject* WorldContext, const FCombatWeaponFireMessage& Message)
 	{
-		if (UGameplayMessageSubsystem* Router = GetRouter(WorldContext))
+		if (UGlobalMessageSubsystem* Router = GetRouter(WorldContext))
 		{
 			Router->BroadcastMessage(CombatTags::GunFired, Message);
 		}
@@ -86,7 +86,7 @@ namespace CombatEvents
 
 	void BroadcastDamage(const UObject* WorldContext, const FCombatDamageMessage& Message)
 	{
-		if (UGameplayMessageSubsystem* Router = GetRouter(WorldContext))
+		if (UGlobalMessageSubsystem* Router = GetRouter(WorldContext))
 		{
 			Router->BroadcastMessage(CombatTags::Damage, Message);
 		}
@@ -94,7 +94,7 @@ namespace CombatEvents
 
 	void BroadcastKill(const UObject* WorldContext, const FCombatKillMessage& Message)
 	{
-		if (UGameplayMessageSubsystem* Router = GetRouter(WorldContext))
+		if (UGlobalMessageSubsystem* Router = GetRouter(WorldContext))
 		{
 			Router->BroadcastMessage(CombatTags::Kill, Message);
 		}

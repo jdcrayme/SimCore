@@ -18,6 +18,11 @@ public:
 	float PctAfter = 1.f;
 	FCombatantId KillerId;
 
+	// Signal-change sink for USignalReceiver assertions
+	bool bSignalChanged = false;
+	float SignalValueSeen = 0.f;
+	int32 SignalChangeCount = 0;
+
 	UFUNCTION()
 	void HandleDamaged(float Amount, float PctStrengthAfter)
 	{
@@ -30,5 +35,13 @@ public:
 	{
 		bKilled = true;
 		KillerId = InKillerId;
+	}
+
+	UFUNCTION()
+	void HandleSignalChanged(float NewValue)
+	{
+		bSignalChanged = true;
+		SignalValueSeen = NewValue;
+		++SignalChangeCount;
 	}
 };

@@ -1,17 +1,17 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
+// Shared types for the global message bus (see GlobalMessageSubsystem.h).
 
 #pragma once
 
+#include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
-#include "Kismet/BlueprintFunctionLibrary.h"
 
-#include "GameplayMessageTypes2.generated.h"
+#include "GlobalMessageTypes.generated.h"
 
-class UGameplayMessageRouter;
+class UGlobalMessageSubsystem;
 
 // Match rule for message listeners
 UENUM(BlueprintType)
-enum class EGameplayMessageMatch : uint8
+enum class EMessageMatch : uint8
 {
 	// An exact match will only receive messages with exactly the same channel
 	// (e.g., registering for "A.B" will match a broadcast of A.B but not A.B.C)
@@ -23,13 +23,44 @@ enum class EGameplayMessageMatch : uint8
 };
 
 /**
- * Struct used to specify advanced behavior when registering a listener for gameplay messages
+ * An opaque handle that can be used to remove a previously registered message listener
+ * @see UGlobalMessageSubsystem::RegisterListener and UGlobalMessageSubsystem::UnregisterListener
+ */
+USTRUCT(BlueprintType)
+struct FMessageListenerHandle
+{
+public:
+	GENERATED_BODY()
+
+	FMessageListenerHandle() {}
+
+	SIMCORE_API void Unregister();
+
+	bool IsValid() const { return ID != 0; }
+
+private:
+	UPROPERTY(Transient)
+	TWeakObjectPtr<UGlobalMessageSubsystem> Subsystem;
+
+	UPROPERTY(Transient)
+	FGameplayTag Channel;
+
+	UPROPERTY(Transient)
+	int32 ID = 0;
+
+	friend UGlobalMessageSubsystem;
+
+	SIMCORE_API FMessageListenerHandle(UGlobalMessageSubsystem* InSubsystem, FGameplayTag InChannel, int32 InID);
+};
+
+/**
+ * Struct used to specify advanced behavior when registering a listener for global messages
  */
 template<typename FMessageStructType>
-struct FGameplayMessageListenerParams
+struct FMessageListenerParams
 {
 	/** Whether Callback should be called for broadcasts of more derived channels or if it will only be called for exact matches. */
-	EGameplayMessageMatch MatchType = EGameplayMessageMatch::ExactMatch;
+	EMessageMatch MatchType = EMessageMatch::ExactMatch;
 
 	/** If bound this callback will trigger when a message is broadcast on the specified channel. */
 	TFunction<void(FGameplayTag, const FMessageStructType&)> OnMessageReceivedCallback;
@@ -48,4 +79,3 @@ struct FGameplayMessageListenerParams
 		};
 	}
 };
-

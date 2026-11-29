@@ -1,16 +1,14 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
-
-#include "GameFramework/AsyncAction_ListenForGameplayMessage.h"
+#include "GlobalMessages/AsyncAction_ListenForMessage.h"
 
 #include "Engine/Engine.h"
 #include "Engine/World.h"
-#include "GameFramework/GameplayMessageSubsystem.h"
+#include "GlobalMessages/GlobalMessageSubsystem.h"
 #include "UObject/ScriptMacros.h"
 #include "UObject/Stack.h"
 
-#include UE_INLINE_GENERATED_CPP_BY_NAME(AsyncAction_ListenForGameplayMessage)
+#include UE_INLINE_GENERATED_CPP_BY_NAME(AsyncAction_ListenForMessage)
 
-UAsyncAction_ListenForGameplayMessage* UAsyncAction_ListenForGameplayMessage::ListenForGameplayMessages(UObject* WorldContextObject, FGameplayTag Channel, UScriptStruct* PayloadType, EGameplayMessageMatch MatchType)
+UAsyncAction_ListenForMessage* UAsyncAction_ListenForMessage::ListenForMessages(UObject* WorldContextObject, FGameplayTag Channel, UScriptStruct* PayloadType, EMessageMatch MatchType)
 {
 	UWorld* World = GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::LogAndReturnNull);
 	if (!World)
@@ -18,7 +16,7 @@ UAsyncAction_ListenForGameplayMessage* UAsyncAction_ListenForGameplayMessage::Li
 		return nullptr;
 	}
 
-	UAsyncAction_ListenForGameplayMessage* Action = NewObject<UAsyncAction_ListenForGameplayMessage>();
+	UAsyncAction_ListenForMessage* Action = NewObject<UAsyncAction_ListenForMessage>();
 	Action->WorldPtr = World;
 	Action->ChannelToRegister = Channel;
 	Action->MessageStructType = PayloadType;
@@ -28,19 +26,19 @@ UAsyncAction_ListenForGameplayMessage* UAsyncAction_ListenForGameplayMessage::Li
 	return Action;
 }
 
-void UAsyncAction_ListenForGameplayMessage::Activate()
+void UAsyncAction_ListenForMessage::Activate()
 {
 	if (UWorld* World = WorldPtr.Get())
 	{
-		if (UGameplayMessageSubsystem::HasInstance(World))
+		if (UGlobalMessageSubsystem::HasInstance(World))
 		{
-			UGameplayMessageSubsystem& Router = UGameplayMessageSubsystem::Get(World);
+			UGlobalMessageSubsystem& Router = UGlobalMessageSubsystem::Get(World);
 
-			TWeakObjectPtr<UAsyncAction_ListenForGameplayMessage> WeakThis(this);
+			TWeakObjectPtr<UAsyncAction_ListenForMessage> WeakThis(this);
 			ListenerHandle = Router.RegisterListenerInternal(ChannelToRegister,
 				[WeakThis](FGameplayTag Channel, const UScriptStruct* StructType, const void* Payload)
 				{
-					if (UAsyncAction_ListenForGameplayMessage* StrongThis = WeakThis.Get())
+					if (UAsyncAction_ListenForMessage* StrongThis = WeakThis.Get())
 					{
 						StrongThis->HandleMessageReceived(Channel, StructType, Payload);
 					}
@@ -55,20 +53,20 @@ void UAsyncAction_ListenForGameplayMessage::Activate()
 	SetReadyToDestroy();
 }
 
-void UAsyncAction_ListenForGameplayMessage::SetReadyToDestroy()
+void UAsyncAction_ListenForMessage::SetReadyToDestroy()
 {
 	ListenerHandle.Unregister();
 
 	Super::SetReadyToDestroy();
 }
 
-bool UAsyncAction_ListenForGameplayMessage::GetPayload(int32& OutPayload)
+bool UAsyncAction_ListenForMessage::GetPayload(int32& OutPayload)
 {
 	checkNoEntry();
 	return false;
 }
 
-DEFINE_FUNCTION(UAsyncAction_ListenForGameplayMessage::execGetPayload)
+DEFINE_FUNCTION(UAsyncAction_ListenForMessage::execGetPayload)
 {
 	Stack.MostRecentPropertyAddress = nullptr;
 	Stack.StepCompiledIn<FStructProperty>(nullptr);
@@ -88,7 +86,7 @@ DEFINE_FUNCTION(UAsyncAction_ListenForGameplayMessage::execGetPayload)
 	*(bool*)RESULT_PARAM = bSuccess;
 }
 
-void UAsyncAction_ListenForGameplayMessage::HandleMessageReceived(FGameplayTag Channel, const UScriptStruct* StructType, const void* Payload)
+void UAsyncAction_ListenForMessage::HandleMessageReceived(FGameplayTag Channel, const UScriptStruct* StructType, const void* Payload)
 {
 	if (!MessageStructType.Get() || (MessageStructType.Get() == StructType))
 	{
@@ -103,8 +101,6 @@ void UAsyncAction_ListenForGameplayMessage::HandleMessageReceived(FGameplayTag C
 	{
 		// If the BP object that created the async node is destroyed, OnMessageReceived will be unbound after calling the broadcast.
 		// In this case we can safely mark this receiver as ready for destruction.
-		// Need to support a more proactive mechanism for cleanup FORT-340994
 		SetReadyToDestroy();
 	}
 }
-

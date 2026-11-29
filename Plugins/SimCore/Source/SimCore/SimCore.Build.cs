@@ -26,10 +26,8 @@ public class SimCore : ModuleRules
 				"Core",
 				"CoreUObject",
 				"Engine",
-				// Combat event tags (UE_DEFINE_GAMEPLAY_TAG).
+				// Combat event tags (UE_DEFINE_GAMEPLAY_TAG) and signal/message channel tags.
 				"GameplayTags",
-				// Combat events ride the Lyra-derived message router (Combat.Damage, Combat.Kill, ...).
-				"GameplayMessageRuntime",
 				// ... add other public dependencies that you statically link with here ...
 			}
 			);
