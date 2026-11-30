@@ -6,12 +6,13 @@
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(ListenForSignalChange)
 
-UListenForSignalChange* UListenForSignalChange::ListenForSignalChange(UObject* WorldContextObject, TScriptInterface<ISignalBus> Bus, FName SignalName)
+UListenForSignalChange* UListenForSignalChange::ListenForSignalChange(UObject* WorldContextObject, TScriptInterface<ISignalBus> Bus, FName SignalName, float ChangeTolerance)
 {
 	UListenForSignalChange* Proxy = NewObject<UListenForSignalChange>();
 	Proxy->WorldContext = WorldContextObject;
 	Proxy->BusOwner = Bus.GetObject();
 	Proxy->SignalName = SignalName;
+	Proxy->ChangeTolerance = ChangeTolerance;
 	Proxy->RegisterWithGameInstance(WorldContextObject); // Prevent GC
 	return Proxy;
 }
@@ -32,6 +33,11 @@ void UListenForSignalChange::Activate()
 		UE_LOG(LogTemp, Warning, TEXT("ListenForSignalChange: signal %s not found"), *SignalName.ToString());
 		SetReadyToDestroy();
 		return;
+	}
+
+	if (ChangeTolerance > 0.f)
+	{
+		Receiver->SetChangeTolerance(ChangeTolerance);
 	}
 
 	Receiver->OnSignalValueChanged.AddDynamic(this, &UListenForSignalChange::ForwardSignalValue);
@@ -60,6 +66,15 @@ void UListenForSignalChange::CheckForCleanup()
 void UListenForSignalChange::ForwardSignalValue(float NewValue)
 {
 	OnUpdate.Broadcast(NewValue);
+
+	// Consumer gone (unbound after the broadcast): the node will never fire
+	// again, so self-destruct instead of pinning the proxy and its validity
+	// timer on the game instance forever. Mirrors
+	// UAsyncAction_ListenForMessage::HandleMessageReceived.
+	if (!OnUpdate.IsBound())
+	{
+		SetReadyToDestroy();
+	}
 }
 
 void UListenForSignalChange::SetReadyToDestroy()

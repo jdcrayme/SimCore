@@ -22,3 +22,8 @@ model). Renamed from CombatCore during the 2025-11 repo split.
 Open the .uproject in the editor for interactive work; run automation
 tests headless via `Tools/RunHeadlessTest.ps1` (SimCore) or the
 editor's Automation tab.
+
+## Changelog & license
+
+Per-release notes: [CHANGELOG.md](CHANGELOG.md). License: MIT — see
+[LICENSE](LICENSE).

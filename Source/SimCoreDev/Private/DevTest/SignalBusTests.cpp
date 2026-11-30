@@ -150,6 +150,171 @@ bool FListenForSignalChangeLifecycle::RunTest(const FString& Parameters)
 	return true;
 }
 
+//~ Transmitter watch + deadband --------------------------------------------
+
+// The reference provider refreshes transmitters like receivers: own queued
+// writes stay silent (flush lands before the refresh reads back), external
+// writes to the driven signal broadcast through the transmitter.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSignalTransmitterWatchesExternalWrites,
+	"SimCore.SignalBus.TransmitterWatchesExternalWrites",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter);
+bool FSignalTransmitterWatchesExternalWrites::RunTest(const FString& Parameters)
+{
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	TestNotNull(TEXT("world"), World);
+	if (!World)
+	{
+		return false;
+	}
+
+	AActor* Actor = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity);
+	USignalBusComponent* Bus = NewObject<USignalBusComponent>(Actor);
+	Bus->RegisterComponentWithWorld(World);
+	TestNotNull(TEXT("bus"), Bus);
+	if (!Bus)
+	{
+		World->DestroyWorld(false);
+		return false;
+	}
+
+	ISignalBus::Execute_SetSignalValue(Bus, TEXT("Cmd"), 100.f);
+	USignalTransmitter* Transmitter = ISignalBus::Execute_CreateSignalTransmitter(Bus, TEXT("Cmd"));
+	TestNotNull(TEXT("transmitter"), Transmitter);
+	if (!Transmitter)
+	{
+		World->DestroyWorld(false);
+		return false;
+	}
+
+	USimCoreTestListener* Listener = NewObject<USimCoreTestListener>();
+	Listener->AddToRoot();
+	Transmitter->OnSignalValueChanged.AddDynamic(Listener, &USimCoreTestListener::HandleSignalChanged);
+
+	// Own write: flushed, then refreshed with the same value - silent.
+	Transmitter->SetSignalValue(200.f);
+	Bus->TickComponent(0.016f, LEVELTICK_All, nullptr);
+	TestFalse(TEXT("own write silent"), Listener->bSignalChanged);
+	TestEqual(TEXT("own write applied"), ISignalBus::Execute_GetSignalValue(Bus, TEXT("Cmd")), 200.f);
+
+	// External write (arbiter override): the transmitter's watch fires.
+	Listener->bSignalChanged = false;
+	ISignalBus::Execute_SetSignalValue(Bus, TEXT("Cmd"), 300.f);
+	Bus->TickComponent(0.016f, LEVELTICK_All, nullptr);
+	TestTrue(TEXT("external write broadcast"), Listener->bSignalChanged);
+	TestEqual(TEXT("external value seen"), Listener->SignalValueSeen, 300.f);
+	TestEqual(TEXT("transmitter value tracked"), Transmitter->GetSignalValue(), 300.f);
+
+	Listener->RemoveFromRoot();
+	World->DestroyWorld(false);
+	return true;
+}
+
+// Deadband on a raw receiver: jitter within tolerance is filtered and the
+// stored value does not snap; a step beyond it broadcasts and snaps.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSignalReceiverDeadband,
+	"SimCore.SignalBus.ReceiverDeadband",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter);
+bool FSignalReceiverDeadband::RunTest(const FString& Parameters)
+{
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	TestNotNull(TEXT("world"), World);
+	if (!World)
+	{
+		return false;
+	}
+
+	AActor* Actor = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity);
+	USignalBusComponent* Bus = NewObject<USignalBusComponent>(Actor);
+	Bus->RegisterComponentWithWorld(World);
+	TestNotNull(TEXT("bus"), Bus);
+	if (!Bus)
+	{
+		World->DestroyWorld(false);
+		return false;
+	}
+
+	ISignalBus::Execute_SetSignalValue(Bus, TEXT("Alt"), 1000.f);
+	USignalReceiver* Receiver = ISignalBus::Execute_CreateSignalReceiver(Bus, TEXT("Alt"));
+	TestNotNull(TEXT("receiver"), Receiver);
+	if (!Receiver)
+	{
+		World->DestroyWorld(false);
+		return false;
+	}
+
+	Receiver->SetChangeTolerance(5.f);
+
+	USimCoreTestListener* Listener = NewObject<USimCoreTestListener>();
+	Listener->AddToRoot();
+	Receiver->OnSignalValueChanged.AddDynamic(Listener, &USimCoreTestListener::HandleSignalChanged);
+
+	// Jitter within the deadband: silent, stored value unchanged.
+	ISignalBus::Execute_SetSignalValue(Bus, TEXT("Alt"), 1003.f);
+	Bus->TickComponent(0.016f, LEVELTICK_All, nullptr);
+	TestFalse(TEXT("jitter within deadband silent"), Listener->bSignalChanged);
+	TestEqual(TEXT("stored value not snapped"), Receiver->GetSignalValue(), 1000.f);
+
+	// A step beyond the deadband: broadcast, stored value snaps.
+	ISignalBus::Execute_SetSignalValue(Bus, TEXT("Alt"), 1010.f);
+	Bus->TickComponent(0.016f, LEVELTICK_All, nullptr);
+	TestTrue(TEXT("step beyond deadband broadcasts"), Listener->bSignalChanged);
+	TestEqual(TEXT("broadcast value"), Listener->SignalValueSeen, 1010.f);
+	TestEqual(TEXT("stored value snapped"), Receiver->GetSignalValue(), 1010.f);
+
+	Listener->RemoveFromRoot();
+	World->DestroyWorld(false);
+	return true;
+}
+
+// The async node's ChangeTolerance pin forwards to the receiver: jitter is
+// filtered, real steps fire OnUpdate.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FListenForSignalChangeDeadband,
+	"SimCore.SignalBus.ListenForSignalChangeDeadband",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter);
+bool FListenForSignalChangeDeadband::RunTest(const FString& Parameters)
+{
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	TestNotNull(TEXT("world"), World);
+	if (!World)
+	{
+		return false;
+	}
+
+	AActor* Actor = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity);
+	USignalBusComponent* Bus = Actor ? NewObject<USignalBusComponent>(Actor) : nullptr;
+	if (!Bus)
+	{
+		World->DestroyWorld(false);
+		return false;
+	}
+	Bus->RegisterComponentWithWorld(World);
+
+	ISignalBus::Execute_SetSignalValue(Bus, TEXT("Alt"), 1000.f);
+	TScriptInterface<ISignalBus> BusIface(Bus);
+	UListenForSignalChange* Proxy = UListenForSignalChange::ListenForSignalChange(World, BusIface, TEXT("Alt"), 5.f);
+	TestNotNull(TEXT("proxy created"), Proxy);
+	Proxy->Activate();
+
+	USimCoreTestListener* Listener = NewObject<USimCoreTestListener>();
+	Listener->AddToRoot();
+	Proxy->OnUpdate.AddDynamic(Listener, &USimCoreTestListener::HandleSignalChanged);
+
+	// Jitter within the deadband: no OnUpdate.
+	ISignalBus::Execute_SetSignalValue(Bus, TEXT("Alt"), 1002.f);
+	Bus->TickComponent(0.016f, LEVELTICK_All, nullptr);
+	TestFalse(TEXT("jitter filtered"), Listener->bSignalChanged);
+
+	// Step beyond: OnUpdate carries the new value.
+	ISignalBus::Execute_SetSignalValue(Bus, TEXT("Alt"), 1012.f);
+	Bus->TickComponent(0.016f, LEVELTICK_All, nullptr);
+	TestTrue(TEXT("step broadcast"), Listener->bSignalChanged);
+	TestEqual(TEXT("value seen"), Listener->SignalValueSeen, 1012.f);
+
+	Listener->RemoveFromRoot();
+	World->DestroyWorld(false);
+	return true;
+}
+
 //~ Global message bus -------------------------------------------------------
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGlobalMessageExactAndPartialMatch,

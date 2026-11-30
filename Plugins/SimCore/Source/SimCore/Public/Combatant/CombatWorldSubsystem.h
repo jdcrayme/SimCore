@@ -56,6 +56,7 @@ public:
 	/** Latest geometry of every other combatant as seen by `ObserverId`.
 	 *  Sorted by target id for deterministic iteration; excludes dead targets
 	 *  (they drop out of the list like FreeFalcon's exploding entities). */
+	UFUNCTION(BlueprintCallable, Category = "Combat")
 	void GetTracks(FCombatantId ObserverId, TArray<FCombatTrack>& OutTracks) const;
 
 	/** Convenience for one specific target; invalid (all-zero) track when the

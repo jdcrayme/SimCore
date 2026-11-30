@@ -54,6 +54,12 @@ USignalTransmitter* USignalBusComponent::CreateSignalTransmitter_Implementation(
 	USignalTransmitter* Transmitter = NewObject<USignalTransmitter>(GetTransientPackage());
 	Transmitter->Init(SignalName, this, *Value);
 	ActiveTransmitters.Add(Transmitter);
+	// Transmitters watch too: register for the post-flush refresh so external
+	// writes to the driven signal (arbiter overrides, competing writers)
+	// broadcast through the transmitter's OnSignalValueChanged. Own queued
+	// writes stay silent: Flush() runs before Refresh(), stores the applied
+	// value, and the read-back matches so no change is detected.
+	ActiveReceivers.Add(Transmitter);
 	return Transmitter;
 }
 

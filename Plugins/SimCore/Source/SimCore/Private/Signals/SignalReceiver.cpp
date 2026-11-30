@@ -13,7 +13,10 @@ void USignalReceiver::Refresh()
 	}
 
 	const float NewValue = ISignalBus::Execute_GetSignalValue(Bus, SignalName);
-	if (NewValue != CurrentValue)
+	const bool bChanged = (ChangeTolerance > 0.f)
+		? FMath::Abs(NewValue - CurrentValue) > ChangeTolerance
+		: (NewValue != CurrentValue);
+	if (bChanged)
 	{
 		CurrentValue = NewValue;
 		OnSignalValueChanged.Broadcast(NewValue);

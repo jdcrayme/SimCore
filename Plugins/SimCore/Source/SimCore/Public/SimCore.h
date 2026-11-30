@@ -1,6 +1,7 @@
 // SimCore module: combatant registry, relative-geometry tracks, combat
-// event messages, damage/kill model. Domain layer under AircraftAI (see
-// docs/ARCHITECTURE.md and docs/COMBAT_AI_ROADMAP.md, milestone M0).
+// event messages, damage/kill model. Domain layer under AircraftAI (milestone
+// M0 of the combat-AI roadmap; architecture and roadmap notes live outside
+// this repo).
 
 #pragma once
 

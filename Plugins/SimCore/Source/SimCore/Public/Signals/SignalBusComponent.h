@@ -5,6 +5,11 @@
 // tick the component applies queued writes, then refreshes receivers so
 // change broadcasts happen once per tick, matching the JSBSim movement
 // component's copy-in/copy-out cadence.
+//
+// Transmitters are refreshed like receivers: a transmitter also watches the
+// signal it drives, so external writes to it (arbiter overrides, competing
+// writers) broadcast through its OnSignalValueChanged, while its own queued
+// writes stay silent (flush lands before the refresh reads back).
 
 #pragma once
 

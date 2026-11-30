@@ -1,9 +1,9 @@
 {
 	"FileVersion": 3,
-	"Version": 1,
-	"VersionName": "1.0",
+	"Version": 2,
+	"VersionName": "1.1",
 	"FriendlyName": "SimCore",
-	"Description": "Sim domain core: signal bus (named-value signals with change detection), global message subsystem (tag-channel struct messages), combatant registry, relative-geometry tracks, combat event messages, damage/kill model. See docs/COMBAT_AI_ROADMAP.md (M0).",
+	"Description": "Sim domain core: signal bus (named-value signals with change detection and optional deadband), global message subsystem (tag-channel struct messages), combatant registry, relative-geometry tracks, combat event messages, damage/kill model.",
 	"Category": "Simulation",
 	"CreatedBy": "Joshua Craymer",
 	"CreatedByURL": "",
